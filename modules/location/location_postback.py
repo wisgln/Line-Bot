@@ -59,6 +59,11 @@ def handle_location_filter(data):
 
     carousel = create_nearby_carousel(nearby)
 
+    if carousel is None:
+        return TextMessage(
+            text=f"目前找不到「{label}」附近景點。"
+        )
+
     return FlexMessage(
         alt_text=f"附近景點｜{label}",
         contents=FlexContainer.from_dict(carousel),

@@ -21,10 +21,13 @@ def create_nearby_carousel(attractions):
         opening_hours = attraction.get("opening_hours", "")
         status = get_opening_status(opening_hours)
 
+        body_contents = bubble["body"]["contents"]
+        insert_index = min(2, len(body_contents))
+
         # 加入 LBS 距離資訊
         if distance is not None:
-            bubble["body"]["contents"].insert(
-                2,
+            body_contents.insert(
+                insert_index,
                 {
                     "type": "text",
                     "text": f"📍 距離：約 {distance:.2f} km",
@@ -35,10 +38,11 @@ def create_nearby_carousel(attractions):
                     "margin": "md"
                 }
             )
+            insert_index += 1
 
         # 加入目前營業狀態
-        bubble["body"]["contents"].insert(
-            3,
+        body_contents.insert(
+            insert_index,
             {
                 "type": "text",
                 "text": status,

@@ -87,13 +87,23 @@ def handle_coupon_postback(data):
         if error is not None:
             return error
         price = calculate_discount(coupon)
+        threshold_note = ""
+        if price["discount"] == 0 and coupon["min_spend"] > 0:
+            needed_qty = (
+                coupon["min_spend"] + coupon["original_price"] - 1
+            ) // coupon["original_price"]
+            threshold_note = (
+                f"（目前 1 件未達滿 NT${coupon['min_spend']:,} 門檻，"
+                f"於商品頁調整為 {needed_qty} 件即可享折抵）\n"
+            )
         return TextMessage(
             text=(
                 "✅ 折扣試算完成\n"
                 f"商品：{coupon['product_name']}\n"
                 f"原價：NT${price['original']:,}\n"
                 f"折扣：−NT${price['discount']:,}\n"
-                f"折後總計：NT${price['total']:,}\n\n"
+                f"折後總計：NT${price['total']:,}\n"
+                f"{threshold_note}\n"
                 "本次為專題展示，不會產生實際訂單或付款，"
                 "亦未向任何實體商家核銷。"
             )

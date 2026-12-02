@@ -20,12 +20,18 @@
   let busy = false;
   const endpoint = '/api/coupon';
 
+  const syncStepper = () => {
+    dec.disabled = expired || busy || quantity <= 1;
+    inc.disabled = expired || busy || quantity >= 10;
+  };
+
   const refresh = async () => {
     const version = ++requestVersion;
     qtyValue.textContent = String(quantity);
     qtyHidden.value = String(quantity);
     status.textContent = '';
     complete.disabled = true;
+    syncStepper();
     try {
       const resp = await fetch(`${endpoint}/quote/${encodeURIComponent(couponId)}?quantity=${quantity}`, {cache:'no-store'});
       const data = await resp.json();
@@ -49,11 +55,12 @@
       status.textContent = error.message || '無法連線';
     } finally {
       if (version === requestVersion && !expired && !busy && !status.textContent) complete.disabled = false;
+      syncStepper();
     }
   };
 
   const change = delta => {
-    if (busy) return;
+    if (busy || expired) return;
     const next = Math.max(1, Math.min(10, quantity + delta));
     if (quantity !== next) { quantity = next; refresh(); }
   };
@@ -64,6 +71,7 @@
     if (busy || expired) return;
     busy = true;
     complete.disabled = true;
+    syncStepper();
     status.textContent = '';
     try {
       const resp = await fetch(`${endpoint}/complete/${encodeURIComponent(couponId)}`, {
@@ -84,11 +92,13 @@
     } finally {
       busy = false;
       if (!expired) complete.disabled = false;
+      syncStepper();
     }
   });
   document.getElementById('again').addEventListener('click', () => {
     document.getElementById('receipt').hidden = true;
     document.querySelector('.checkout').scrollIntoView({behavior:'smooth',block:'start'});
   });
+  syncStepper();
   if (!expired) refresh();
 })();

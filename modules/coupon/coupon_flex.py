@@ -109,10 +109,25 @@ def create_coupon_bubble(coupon, mode="browse", shop_url=None):
             {"type": "separator", "margin": "md"},
             _text(f"商品原價       NT${price['original']:,}", "md"),
             _text(f"優惠折抵       − NT${price['discount']:,}", "md", ORANGE),
+        ]
+        # Explain why a threshold coupon shows NT$0 discount at quantity=1.
+        if price["discount"] == 0 and coupon["min_spend"] > 0:
+            needed_qty = (
+                coupon["min_spend"] + coupon["original_price"] - 1
+            ) // coupon["original_price"]
+            hint = (
+                f"未達滿 NT${coupon['min_spend']:,} 門檻，"
+                f"點上方商品頁調整為 {needed_qty} 件即可折抵。"
+                if shop_url
+                else f"目前 1 件未達滿 NT${coupon['min_spend']:,} 門檻，"
+                f"滿 {needed_qty} 件即可折抵。"
+            )
+            body.append(_text(hint, "xs", ORANGE))
+        body.extend([
             {"type": "separator", "margin": "sm"},
             _text(f"折後總計       NT${price['total']:,}", "xl", GREEN, True),
             _text("這是展示價格，沒有付款或正式訂單。", "xs", MUTED),
-        ]
+        ])
         action = _button("確認試算", "coupon_confirm", cid, True)
     else:
         raise ValueError("Unsupported coupon card mode")

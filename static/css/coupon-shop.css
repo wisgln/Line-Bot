@@ -637,3 +637,10 @@ a {
   line-height: 1.6;
 }
 .threshold-hint[hidden] { display: none; }
+
+
+.stepper button:disabled {
+  opacity:.4;
+  cursor:not-allowed;
+  background:#f4f7f2
+}
