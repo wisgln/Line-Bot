@@ -23,6 +23,131 @@ PLACES_URL = (
     "places:searchNearby"
 )
 
+# Geographic bounding box for Fuxing District, Taoyuan City
+FUXING_MIN_LAT = 24.57
+FUXING_MAX_LAT = 24.88
+FUXING_MIN_LNG = 121.27
+FUXING_MAX_LNG = 121.49
+FUXING_POSTAL_CODE = "336"
+
+NON_FUXING_KEYWORDS = (
+    "台北市",
+    "臺北市",
+    "新北市",
+    "新竹縣",
+    "新竹市",
+    "宜蘭縣",
+    "苗栗縣",
+    "大溪區",
+    "中壢區",
+    "桃園區",
+    "龍潭區",
+    "平鎮區",
+    "八德區",
+    "楊梅區",
+    "龜山區",
+    "蘆竹區",
+    "大園區",
+    "觀音區",
+    "新屋區",
+    "三峽區",
+    "烏來區",
+    "新店區",
+    "尖石鄉",
+    "關西鎮",
+    "大同鄉",
+)
+
+
+def is_within_fuxing_bounds(latitude, longitude):
+    """Return True if coordinates fall within Fuxing District bounds."""
+    try:
+        lat = float(latitude)
+        lng = float(longitude)
+    except (TypeError, ValueError):
+        return False
+
+    return (
+        FUXING_MIN_LAT <= lat <= FUXING_MAX_LAT
+        and FUXING_MIN_LNG <= lng <= FUXING_MAX_LNG
+    )
+
+
+def is_fuxing_address(formatted_address="", address_components=None):
+    """Return True only if address explicitly belongs to Fuxing District, Taoyuan City."""
+    address_text = (
+        str(formatted_address).strip()
+        if formatted_address is not None
+        else ""
+    )
+    compact_address = "".join(address_text.split())
+    lower_address = address_text.lower()
+
+    if any(keyword in compact_address for keyword in NON_FUXING_KEYWORDS):
+        return False
+
+    if isinstance(address_components, list) and address_components:
+        texts = []
+        for component in address_components:
+            if not isinstance(component, dict):
+                continue
+            for key in ("longText", "shortText"):
+                value = component.get(key)
+                if isinstance(value, str) and value.strip():
+                    texts.append(value.strip())
+
+        if texts:
+            if any(
+                keyword in text
+                for text in texts
+                for keyword in NON_FUXING_KEYWORDS
+            ):
+                return False
+
+            lower_texts = [text.lower() for text in texts]
+            has_fuxing = any(
+                text == "復興區"
+                or "fuxing district" in lower_text
+                or "fuxing dist" in lower_text
+                or lower_text == "fuxing"
+                for text, lower_text in zip(texts, lower_texts)
+            )
+            has_taoyuan_or_postal = any(
+                "桃園" in text
+                or "taoyuan" in lower_text
+                or text == FUXING_POSTAL_CODE
+                for text, lower_text in zip(texts, lower_texts)
+            )
+            return has_fuxing and has_taoyuan_or_postal
+
+    if not compact_address:
+        return False
+
+    # Require the full district name "復興區" so roads like "復興南路" or "復興路" never match.
+    has_zh_fuxing = "復興區" in compact_address and (
+        "桃園市" in compact_address
+        or "桃園" in compact_address
+        or FUXING_POSTAL_CODE in compact_address
+    )
+    has_en_fuxing = (
+        ("fuxing district" in lower_address or "fuxing dist" in lower_address)
+        and "taoyuan" in lower_address
+    )
+    return has_zh_fuxing or has_en_fuxing
+
+
+def is_fuxing_place(
+    latitude,
+    longitude,
+    formatted_address="",
+    address_components=None,
+):
+    """Require both Fuxing District coordinates and Fuxing District address."""
+    return (
+        is_within_fuxing_bounds(latitude, longitude)
+        and is_fuxing_address(formatted_address, address_components)
+    )
+
 
 def places_enabled():
     """
@@ -85,7 +210,7 @@ def search_nearby_restaurants(
 ):
     """
     使用 Google Places Nearby Search (New)
-    即時搜尋使用者附近餐廳。
+    即時搜尋使用者附近餐廳（僅限桃園市復興區）。
 
     此資料不寫入本地資料庫，
     僅作為 LBS 即時 fallback。
@@ -146,6 +271,14 @@ def search_nearby_restaurants(
         )
         return []
 
+    # Skip calling Google Places when the user's location is outside Fuxing District.
+    if not is_within_fuxing_bounds(latitude, longitude):
+        logger.info(
+            "Google Places search skipped: "
+            "coordinates outside Fuxing District."
+        )
+        return []
+
     # =========================
     # 回傳數量
     # =========================
@@ -159,6 +292,8 @@ def search_nearby_restaurants(
         1,
         min(limit, 20),
     )
+    # Request extra candidates so border filtering still returns up to `limit` Fuxing results.
+    api_limit = min(20, max(limit * 3, 15))
 
     radius = get_search_radius()
 
@@ -169,7 +304,7 @@ def search_nearby_restaurants(
         "includedTypes": [
             "restaurant",
         ],
-        "maxResultCount": limit,
+        "maxResultCount": api_limit,
         "rankPreference": "DISTANCE",
         "languageCode": "zh-TW",
         "regionCode": "TW",
@@ -197,6 +332,7 @@ def search_nearby_restaurants(
             "places.id,"
             "places.displayName,"
             "places.formattedAddress,"
+            "places.addressComponents,"
             "places.location,"
             "places.googleMapsUri"
         ),
@@ -379,6 +515,28 @@ def search_nearby_restaurants(
         except (TypeError, ValueError):
             continue
 
+        formatted_address = place.get(
+            "formattedAddress",
+            "",
+        )
+        address_components = place.get(
+            "addressComponents"
+        )
+
+        # Keep only restaurants verified to be inside Fuxing District, Taoyuan City.
+        if not is_fuxing_place(
+            place_latitude,
+            place_longitude,
+            formatted_address=formatted_address,
+            address_components=address_components,
+        ):
+            logger.debug(
+                "Skipped non-Fuxing Google Place result: %s (%s)",
+                name,
+                formatted_address,
+            )
+            continue
+
         distance = calculate_distance(
             latitude,
             longitude,
@@ -415,15 +573,15 @@ def search_nearby_restaurants(
             ),
             "name": name,
             "category": "餐廳",
-            "address": place.get(
-                "formattedAddress",
-                "地址資訊請查看 Google Maps",
+            "address": (
+                formatted_address
+                or "地址資訊請查看 Google Maps"
             ),
             "latitude": place_latitude,
             "longitude": place_longitude,
             "distance": distance,
             "description": (
-                "依照你目前的位置即時搜尋到的附近餐廳。"
+                "依照你目前的位置即時搜尋到的復興區附近餐廳。"
             ),
             "tags": [],
             "maps_url": maps_url,

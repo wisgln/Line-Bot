@@ -248,8 +248,7 @@ def test_google_places_success(
                         "displayName": {
                             "text": "測試餐廳"
                         },
-                        "formattedAddress":
-                            "桃園市測試路1號",
+                        "formattedAddress": "336台灣桃園市復興區中正路1號",
                         "location": {
                             "latitude": 24.811,
                             "longitude": 121.351,
