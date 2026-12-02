@@ -8,6 +8,7 @@ from modules.merchant.merchant_service import (
     load_merchants,
 )
 from modules.location.google_places_service import (
+    is_within_fuxing_bounds,
     search_nearby_restaurants,
 )
 
@@ -228,10 +229,14 @@ def find_nearby_merchants(
     if len(local_results) >= limit:
         return local_results[:limit]
 
-    # 非餐廳暫時不使用 Places fallback
+    # 非餐廳或座標不在復興區範圍時，不呼叫 Google Places
     if (
         not allow_external
         or category != "餐廳"
+        or not is_within_fuxing_bounds(
+            latitude,
+            longitude,
+        )
     ):
         return local_results[:limit]
 
